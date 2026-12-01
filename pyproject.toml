@@ -6,7 +6,7 @@
 name = "andexor-net-website-contact-us"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["fastapi<0.164", "python-multipart"]
+dependencies = ["fastapi<0.166", "python-multipart"]
 
 [dependency-groups]
 dev = ["workers-py", "workers-runtime-sdk"]
