@@ -55,7 +55,7 @@ jobs:
         run: ./type-check.sh
 
       - name: Deploy preview
-        run: uv run pywrangler preview --name "${PREVIEW_NAME}"
+        run: .github/scripts/retry.sh 3 20 uv run pywrangler preview --name "${PREVIEW_NAME}"
 
       - name: Smoke test preview
         run: |
@@ -102,7 +102,7 @@ jobs:
       - run: uv sync
 
       - name: Deploy
-        run: uv run pywrangler deploy
+        run: .github/scripts/retry.sh 3 20 uv run pywrangler deploy
 
       - name: Production health check
         run: .github/scripts/check-health.sh https://andexor.net/api/contact/health 10 3
