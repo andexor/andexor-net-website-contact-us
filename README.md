@@ -16,6 +16,7 @@ https://andexor.net/ and stores each one as a row in the D1 table `contact_us`. 
 CORS: the `Access-Control-Allow-Origin` header echoes the request's `Origin` when it is listed
 in the `ALLOWED_ORIGINS` var in `wrangler.jsonc` (comma-separated). It currently allows
 `https://andexor.net`, `http://localhost:3000`, and `http://localhost:8787` for local testing.
+Previews also allow the website's preview, `https://preview-andexor-net-website.andexor.workers.dev`.
 
 ## Leads in Andexor Carmen
 

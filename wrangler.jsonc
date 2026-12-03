@@ -51,7 +51,7 @@
     "preview_urls": true,
     "previews": {
         "vars": {
-            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787"
+            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev"
         },
         "d1_databases": [
             {
