@@ -58,18 +58,10 @@ def _lead(row_id: int, fields: dict[str, str | None]) -> dict[str, Any]:
     return {key: value for key, value in lead.items() if value}
 
 
-# Hand-offs to Carmen: one row per contact_us row once Carmen has been tried.
-# sent and refused are final. A refusal is Carmen's decision about the lead (no name, no email,
-# no website), and the same lead sent again gets the same answer. failed means the call itself
-# broke, so the cron retries it with backoff until MAX_ATTEMPTS, then marks it gave_up.
-HANDOFF_DDL = """CREATE TABLE IF NOT EXISTS carmen_handoff (
-  contact_id INTEGER PRIMARY KEY REFERENCES contact_us(id),
-  status TEXT NOT NULL,
-  attempts INTEGER NOT NULL,
-  next_attempt_at TEXT,
-  last_error TEXT,
-  updated_at TEXT NOT NULL
-)"""
+# Hand-offs to Carmen: one row in carmen_handoff (schema.sql) per contact_us row once Carmen has
+# been tried. sent and refused are final. A refusal is Carmen's decision about the lead (no name,
+# no email, no website), and the same lead sent again gets the same answer. failed means the call
+# itself broke, so the cron retries it with backoff until MAX_ATTEMPTS, then marks it gave_up.
 MAX_ATTEMPTS = 10
 FIRST_RETRY = timedelta(minutes=5)
 LONGEST_RETRY = timedelta(hours=6)
@@ -130,21 +122,17 @@ async def _hand_off(env: Any, row_id: int, fields: dict[str, str | None], attemp
             print(f"carmen lead gave up for row {row_id} after {attempts} attempts")
         else:
             next_attempt_at = (now + min(FIRST_RETRY * 2 ** (attempts - 1), LONGEST_RETRY)).isoformat()
-    upsert: Any = env.DB.prepare(
-        "INSERT INTO carmen_handoff (contact_id, status, attempts, next_attempt_at, last_error, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(contact_id) DO UPDATE SET status = excluded.status,"
-        " attempts = excluded.attempts, next_attempt_at = excluded.next_attempt_at,"
-        " last_error = excluded.last_error, updated_at = excluded.updated_at"
-    ).bind(row_id, status, attempts, next_attempt_at, error, now.isoformat())
     try:
-        try:
-            await upsert.run()
-        except Exception as exc:
-            if "no such table" not in str(exc):
-                raise
-            # First write to a database that has not had the table yet, such as the preview.
-            await env.DB.prepare(HANDOFF_DDL).run()
-            await upsert.run()
+        await (
+            env.DB.prepare(
+                "INSERT INTO carmen_handoff (contact_id, status, attempts, next_attempt_at, last_error, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(contact_id) DO UPDATE SET status = excluded.status,"
+                " attempts = excluded.attempts, next_attempt_at = excluded.next_attempt_at,"
+                " last_error = excluded.last_error, updated_at = excluded.updated_at"
+            )
+            .bind(row_id, status, attempts, next_attempt_at, error, now.isoformat())
+            .run()
+        )
     except Exception as exc:
         # The row is left without a status. If it is recent, the cron sends it again.
         print(f"carmen handoff write failed for row {row_id}: {type(exc).__name__}: {exc}")
@@ -153,7 +141,6 @@ async def _hand_off(env: Any, row_id: int, fields: dict[str, str | None], attemp
 async def retry_handoffs(env: Any) -> None:
     """Cron: send again the leads whose hand-off failed, and recent rows that have no hand-off row."""
     now = _now()
-    await env.DB.prepare(HANDOFF_DDL).run()
     result: Any = await (
         env.DB.prepare(
             "SELECT c.id, c.name, c.email, c.phone, c.website, c.help, c.source_path,"

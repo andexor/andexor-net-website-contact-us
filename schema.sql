@@ -18,8 +18,8 @@ CREATE TABLE IF NOT EXISTS contact_us (
   ray_id TEXT
 );
 
--- One row per contact_us row once Andexor Carmen has been tried. The Worker also creates
--- this table on first use if it is missing, so a deploy needs no manual migration.
+-- One row per contact_us row once Andexor Carmen has been tried. Apply before deploying a Worker
+-- that writes it: uv run scripts/create_db.py (production) and ./preview-create.sh (preview).
 CREATE TABLE IF NOT EXISTS carmen_handoff (
   contact_id INTEGER PRIMARY KEY REFERENCES contact_us(id),
   status TEXT NOT NULL,

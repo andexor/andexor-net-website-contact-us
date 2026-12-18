@@ -43,7 +43,8 @@ production Carmen and production never writes to the preview.
 - The cron also sends rows from the last hour that have no `carmen_handoff` row at all, which
   covers a request that died, or a status write that failed, after the row was stored. Carmen
   matches leads on the source reference, so sending a row again does not duplicate it.
-- The table is created on first use if it is missing, so a deploy needs no manual migration.
+- `carmen_handoff` is in `schema.sql`. Apply it to both databases before deploying, with
+  `uv run scripts/create_db.py` and `./preview-create.sh`. The Worker runs no DDL.
   Preview versions do not run crons.
 
 ## Prerequisites
