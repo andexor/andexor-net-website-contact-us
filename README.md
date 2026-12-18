@@ -43,9 +43,18 @@ production Carmen and production never writes to the preview.
 - The cron also sends rows from the last hour that have no `carmen_handoff` row at all, which
   covers a request that died, or a status write that failed, after the row was stored. Carmen
   matches leads on the source reference, so sending a row again does not duplicate it.
-- `carmen_handoff` is in `schema.sql`. Apply it to both databases before deploying, with
-  `uv run scripts/create_db.py` and `./preview-create.sh`. The Worker runs no DDL.
-  Preview versions do not run crons.
+- `carmen_handoff` is created by a D1 migration (see Schema). Preview versions do not run crons.
+
+## Schema
+
+The tables are defined by the D1 migrations in `migrations/`, applied by `./migrate.sh`, which
+runs `wrangler d1 migrations apply` and records each migration in the database's `d1_migrations`
+table. The Worker runs no DDL. CI applies the migrations to the preview database before every
+preview deploy (so before merge), and to production before the production deploy (after merge).
+To change the schema, add the next numbered file to `migrations/`; never edit an applied one.
+
+`0001_create_contact_us.sql` uses `IF NOT EXISTS` because both databases had `contact_us` before
+migrations existed; there it is only recorded as applied.
 
 ## Prerequisites
 
@@ -60,11 +69,12 @@ Do not use pip, npm, or npx for Python packages in this project.
 ```sh
 uv sync
 uv run scripts/create_db.py
+./migrate.sh production
 ```
 
 `create_db.py` creates the D1 database `andexor-net-website-contact-us` if it does not exist,
-applies `schema.sql`, and writes the database id into the `DB` binding in `wrangler.jsonc`.
-It is safe to run again.
+and writes the database id into the `DB` binding in `wrangler.jsonc`. `migrate.sh` creates the
+tables. Both are safe to run again.
 
 ## Run locally
 
@@ -114,14 +124,15 @@ uv run scripts/query_db.py
 - `pyproject.toml`: uv project, FastAPI and python-multipart dependencies, workers-py dev tools.
 - `uv.lock`: locked dependency versions. Keep it in the repo.
 - `wrangler.jsonc`: Worker name, entry point, route, `ALLOWED_ORIGINS` var, D1 binding, `CARMEN` Service Binding.
-- `schema.sql`: `contact_us` table DDL.
+- `migrations/`: D1 migrations, the only place tables are defined.
+- `migrate.sh`: apply the migrations to `production` or `preview`.
 - `src/worker.py`: FastAPI app and the Worker entrypoint.
 - `pyrightconfig.json`: strict type checking, for Pylance and for `type-check.sh`.
 - `type-check.sh`: strict type check with Pyright, as Pylance uses. The pipeline runs it before
   the preview is deployed. All code must pass it: annotate every parameter and return value, and
   type JavaScript objects from the Workers runtime `Any`.
 - `specs/`: one spec for each change of a requirement or a behavior.
-- `scripts/create_db.py`: create the database and table, record `database_id`.
+- `scripts/create_db.py`: create the database, record `database_id`.
 - `scripts/query_db.py`: print all rows as one JSON array.
 
 ## Preview environment (pull requests)
@@ -131,7 +142,7 @@ persistent D1 database named `andexor-net-website-contact-us-preview`, so test s
 touch production data. Set it up and remove it with scripts, not by hand:
 
 ```sh
-./preview-create.sh                        # create the preview database, apply schema.sql, write the previews block
+./preview-create.sh                        # create the preview database, write the previews block, apply the migrations
 ./preview-create.sh --enable-preview-urls  # one time only: give previews a workers.dev address
 ./preview-delete.sh                        # decommission: delete previews, the preview database, and the config block
 ./preview-delete.sh --preview NAME         # delete one preview only (use this for previews deployed by hand)

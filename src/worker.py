@@ -58,7 +58,7 @@ def _lead(row_id: int, fields: dict[str, str | None]) -> dict[str, Any]:
     return {key: value for key, value in lead.items() if value}
 
 
-# Hand-offs to Carmen: one row in carmen_handoff (schema.sql) per contact_us row once Carmen has
+# Hand-offs to Carmen: one row in carmen_handoff (migrations/) per contact_us row once Carmen has
 # been tried. sent and refused are final. A refusal is Carmen's decision about the lead (no name,
 # no email, no website), and the same lead sent again gets the same answer. failed means the call
 # itself broke, so the cron retries it with backoff until MAX_ATTEMPTS, then marks it gave_up.

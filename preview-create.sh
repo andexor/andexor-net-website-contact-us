@@ -7,9 +7,9 @@
 # Creates the shared, persistent infrastructure that pull request previews need:
 #
 #   1. A preview D1 database named "<production database name>-preview".
-#   2. The table(s) in schema.sql, applied to that database.
-#   3. A "previews" block in wrangler.jsonc that binds previews to that database,
+#   2. A "previews" block in wrangler.jsonc that binds previews to that database,
 #      so a preview never touches production data, plus "preview_urls": true.
+#   3. The D1 migrations, applied to that database with ./migrate.sh preview.
 #
 # Safe to run again: every step checks what already exists. Undo it with
 # preview-delete.sh.
@@ -20,7 +20,7 @@
 #
 # Usage: ./preview-create.sh [--enable-preview-urls]
 #
-# Requires: cf (logged in), jq, uv (only for --enable-preview-urls).
+# Requires: cf (logged in), jq, uv, and a Wrangler login for the migrations.
 # wrangler.jsonc must be plain JSON, with no comments.
 
 set -euo pipefail
@@ -28,7 +28,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 WRANGLER_FILE=wrangler.jsonc
-SCHEMA_FILE=schema.sql
 ENABLE_PREVIEW_URLS=false
 
 while [[ $# -gt 0 ]]; do
@@ -81,17 +80,7 @@ if [[ "${DB_ID}" == "${PROD_DB_ID}" ]]; then
     exit 1
 fi
 
-# 2. Apply the schema. The statements use IF NOT EXISTS, so this is repeatable.
-if [[ -f "${SCHEMA_FILE}" ]]; then
-    SQL=$(grep -v '^[[:space:]]*--' "${SCHEMA_FILE}" | tr '\n' ' ')
-    cf d1 query "${DB_ID}" --sql "${SQL}" > /dev/null 2>&1 || {
-        echo "error: applying ${SCHEMA_FILE} to ${PREVIEW_DB_NAME} failed" >&2
-        exit 1
-    }
-    echo "Applied ${SCHEMA_FILE} to ${PREVIEW_DB_NAME}"
-fi
-
-# 3. Add the previews block. Preview vars start as a copy of the production vars.
+# 2. Add the previews block. Preview vars start as a copy of the production vars.
 NEW_CONFIG=$(jq --indent 4 --arg binding "${BINDING}" --arg name "${PREVIEW_DB_NAME}" --arg id "${DB_ID}" '
     .preview_urls = true
     | .previews = {
@@ -105,6 +94,9 @@ else
     echo "${NEW_CONFIG}" > "${WRANGLER_FILE}"
     echo "Wrote the previews block to ${WRANGLER_FILE}"
 fi
+
+# 3. Apply the migrations to the preview database. migrate.sh reads the previews block.
+./migrate.sh preview
 
 # 4. Preview URLs. Without them a preview deploys but has no address to open.
 WORKER_NAME=$(jq -r '.name' "${WRANGLER_FILE}")
