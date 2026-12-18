@@ -3,8 +3,9 @@
 -- Author: Ed Jenkins <ed@andexor.net>
 
 -- One row per contact_us row once Andexor Carmen has been tried: the outcome of the hand-off,
--- and when a failed one is retried next.
-CREATE TABLE carmen_handoff (
+-- and when a failed one is retried next. IF NOT EXISTS because an early revision of this change
+-- created the table at runtime on the preview database; the definition there is identical.
+CREATE TABLE IF NOT EXISTS carmen_handoff (
   contact_id INTEGER PRIMARY KEY REFERENCES contact_us(id),
   status TEXT NOT NULL,
   attempts INTEGER NOT NULL,
