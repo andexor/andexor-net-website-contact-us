@@ -28,6 +28,11 @@
             "enabled": true
         }
     },
+    "triggers": {
+        "crons": [
+            "*/5 * * * *"
+        ]
+    },
     "routes": [
         {
             "pattern": "andexor.net/api/contact*",

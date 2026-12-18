@@ -34,7 +34,17 @@ production Carmen and production never writes to the preview.
   is stored.
 - The outcome is in the Worker log as `carmen lead ok`, `refused`, or `failed`, with
   the row id and without the person's details.
-- There is no retry. A lead that Carmen did not take is only in the log and in the table.
+- Each outcome is recorded in the D1 table `carmen_handoff`, one row per `contact_us` row:
+  `sent`, `refused`, `failed`, or `gave_up`, with the number of attempts and the last error code
+  (Carmen's error for a refusal, the exception type for a failure).
+- A refusal is final: it is Carmen's decision about the lead, and sending it again gets the same
+  answer. A failure (the call itself broke) is retried by a cron trigger every 5 minutes, with
+  backoff from 5 minutes doubling up to 6 hours, for at most 10 attempts, then marked `gave_up`.
+- The cron also sends rows from the last hour that have no `carmen_handoff` row at all, which
+  covers a request that died, or a status write that failed, after the row was stored. Carmen
+  matches leads on the source reference, so sending a row again does not duplicate it.
+- The table is created on first use if it is missing, so a deploy needs no manual migration.
+  Preview versions do not run crons.
 
 ## Prerequisites
 
