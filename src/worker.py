@@ -168,9 +168,11 @@ async def retry_handoffs(env: Any) -> None:
 
 
 # An email to the owner about each submission, sent after the response so the form does not wait.
-# NOTIFY_TO and NOTIFY_FROM are vars in wrangler.jsonc. With either one empty, no email is sent.
+# Configured as in andexor-carmen-api: EMAIL_TO and EMAIL_FROM are vars in wrangler.jsonc, each
+# "Name <address>" or a bare address. With either one empty, no email is sent. The preview's From
+# name ends in PREV, and its EMAIL_SUBJECT_PREFIX (PREV) starts every subject; production has none.
 # The recipient must be a verified destination address, and the sender on a domain onboarded to
-# Cloudflare Email Sending. NOTIFY_SKIP_HEADER, set on previews only, names a request header that
+# Cloudflare Email Sending. EMAIL_SKIP_HEADER, set on previews only, names a request header that
 # turns the email off; CI's smoke test sends it. Production leaves it unset, so no caller can.
 # wrangler.jsonc holds no comments: CI and migrate.sh read it with jq.
 _background: set[asyncio.Future[None]] = set()
@@ -186,6 +188,22 @@ def _in_background(coro: Coroutine[Any, Any, None]) -> None:
 
 def _one_line(value: str | None) -> str:
     return " ".join((value or "").split())
+
+
+def _party(text: str) -> str | dict[str, str]:
+    """One side of a message for the send_email binding: {email, name} for "Name <address>",
+    or the bare address when no name is given."""
+    text = text.strip()
+    if text.endswith(">") and "<" in text:
+        name, _, address = text[:-1].rpartition("<")
+        name = name.strip().strip('"').strip()
+        return {"email": address.strip(), "name": name} if name else address.strip()
+    return text
+
+
+def _subject_line(prefix: str | None, subject: str) -> str:
+    """The subject as sent: after the environment's prefix and a colon, when it has one."""
+    return _one_line(f"{prefix}: {subject}" if prefix else subject)
 
 
 def _notification(fields: dict[str, str | None], received_at: str, database: str, carmen: str) -> dict[str, str]:
@@ -210,13 +228,20 @@ def _notification(fields: dict[str, str | None], received_at: str, database: str
 
 async def _notify(env: Any, fields: dict[str, str | None], received_at: str, database: str, carmen: str) -> None:
     """Email the owner about a submission. Never raises: a lost email must not affect the form."""
-    to = _text(getattr(env, "NOTIFY_TO", None))
-    sender = _text(getattr(env, "NOTIFY_FROM", None))
+    to = _text(getattr(env, "EMAIL_TO", None))
+    sender = _text(getattr(env, "EMAIL_FROM", None))
     binding: Any = getattr(env, "EMAIL", None)
     if not to or not sender or binding is None:
         return
     try:
-        message = {"to": to, "from": sender, **_notification(fields, received_at, database, carmen)}
+        content = _notification(fields, received_at, database, carmen)
+        prefix = _text(getattr(env, "EMAIL_SUBJECT_PREFIX", None))
+        message: dict[str, Any] = {
+            "to": _party(to),
+            "from": _party(sender),
+            "subject": _subject_line(prefix, content["subject"]),
+            "text": content["text"],
+        }
         from_entries: Any = _runtime_module("js").Object.fromEntries
         await binding.send(to_js(message, dict_converter=from_entries))
         print(f"notification sent: database={database} carmen={carmen}")
@@ -285,7 +310,7 @@ async def create_contact(request: Request) -> JSONResponse:
 
     env = _env(request)
     received_at = row["received_at"] or ""
-    skip_header = _text(getattr(env, "NOTIFY_SKIP_HEADER", None))
+    skip_header = _text(getattr(env, "EMAIL_SKIP_HEADER", None))
     notify = not (skip_header and headers.get(skip_header))
     try:
         result: Any = await env.DB.prepare(sql).bind(*row.values()).run()

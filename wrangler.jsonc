@@ -8,8 +8,8 @@
     ],
     "vars": {
         "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787",
-        "NOTIFY_TO": "ed@andexor.net",
-        "NOTIFY_FROM": "contact-us@carmen.andexor.net"
+        "EMAIL_TO": "Ed Jenkins <ed@andexor.net>",
+        "EMAIL_FROM": "Contact Us <contact-us@carmen.andexor.net>"
     },
     "send_email": [
         {
@@ -64,9 +64,10 @@
     "previews": {
         "vars": {
             "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev",
-            "NOTIFY_TO": "ed@andexor.net",
-            "NOTIFY_FROM": "contact-us@carmen.andexor.net",
-            "NOTIFY_SKIP_HEADER": "X-CI-Smoke-Test"
+            "EMAIL_TO": "Ed Jenkins <ed@andexor.net>",
+            "EMAIL_FROM": "Contact Us PREV <contact-us@carmen.andexor.net>",
+            "EMAIL_SUBJECT_PREFIX": "PREV",
+            "EMAIL_SKIP_HEADER": "X-CI-Smoke-Test"
         },
         "send_email": [
             {
