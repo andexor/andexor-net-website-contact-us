@@ -8,9 +8,6 @@
     ],
     "vars": {
         "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787",
-        // Who is emailed about each submission, and from which address. Empty means no email.
-        // The recipient must be a verified destination address, and the sender on a domain
-        // onboarded to Cloudflare Email Sending.
         "NOTIFY_TO": "ed@andexor.net",
         "NOTIFY_FROM": "contact-us@carmen.andexor.net"
     },
@@ -69,8 +66,6 @@
             "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev",
             "NOTIFY_TO": "ed@andexor.net",
             "NOTIFY_FROM": "contact-us@carmen.andexor.net",
-            // A submission that carries this header sends no email. CI's smoke test sets it.
-            // Previews only: production ignores the header, so no one can turn off its email.
             "NOTIFY_SKIP_HEADER": "X-CI-Smoke-Test"
         },
         "send_email": [

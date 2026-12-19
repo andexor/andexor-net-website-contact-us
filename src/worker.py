@@ -169,7 +169,10 @@ async def retry_handoffs(env: Any) -> None:
 
 # An email to the owner about each submission, sent after the response so the form does not wait.
 # NOTIFY_TO and NOTIFY_FROM are vars in wrangler.jsonc. With either one empty, no email is sent.
-# NOTIFY_SKIP_HEADER, set on previews only, names a request header that turns the email off (CI).
+# The recipient must be a verified destination address, and the sender on a domain onboarded to
+# Cloudflare Email Sending. NOTIFY_SKIP_HEADER, set on previews only, names a request header that
+# turns the email off; CI's smoke test sends it. Production leaves it unset, so no caller can.
+# wrangler.jsonc holds no comments: CI and migrate.sh read it with jq.
 _background: set[asyncio.Future[None]] = set()
 
 
