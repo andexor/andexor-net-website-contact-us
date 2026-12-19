@@ -80,7 +80,8 @@ jobs:
             phone: ("+1-555-01" + $r[0:2]), website: ("https://ci-" + $r + ".example.com"),
             help: ("CI run " + $run), sourcePath: ("/ci/" + $r)}')
           STATUS=$(curl --silent --show-error --output response.json --write-out '%{http_code}' \
-            -X POST "${BASE}/api/contact" -H 'Content-Type: application/json' -d "${BODY}")
+            -X POST "${BASE}/api/contact" -H 'Content-Type: application/json' \
+            -H 'X-CI-Smoke-Test: 1' -d "${BODY}")
           echo "POST /api/contact returned ${STATUS}"
           cat response.json
           echo

@@ -7,8 +7,15 @@
         "python_dedicated_snapshot"
     ],
     "vars": {
-        "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787"
+        "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787",
+        "EMAIL_TO": "Ed Jenkins <ed@andexor.net>",
+        "EMAIL_FROM": "Contact Us <contact-us@andexor.net>"
     },
+    "send_email": [
+        {
+            "name": "EMAIL"
+        }
+    ],
     "observability": {
         "enabled": true,
         "head_sampling_rate": 1,
@@ -56,8 +63,17 @@
     "preview_urls": true,
     "previews": {
         "vars": {
-            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev"
+            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev",
+            "EMAIL_TO": "Ed Jenkins <ed@andexor.net>",
+            "EMAIL_FROM": "Contact Us PREV <contact-us@andexor.net>",
+            "EMAIL_SUBJECT_PREFIX": "PREV",
+            "EMAIL_SKIP_HEADER": "X-CI-Smoke-Test"
         },
+        "send_email": [
+            {
+                "name": "EMAIL"
+            }
+        ],
         "d1_databases": [
             {
                 "binding": "DB",
