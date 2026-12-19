@@ -169,6 +169,7 @@ async def retry_handoffs(env: Any) -> None:
 
 # An email to the owner about each submission, sent after the response so the form does not wait.
 # NOTIFY_TO and NOTIFY_FROM are vars in wrangler.jsonc. With either one empty, no email is sent.
+# NOTIFY_SKIP_HEADER, set on previews only, names a request header that turns the email off (CI).
 _background: set[asyncio.Future[None]] = set()
 
 
@@ -281,16 +282,20 @@ async def create_contact(request: Request) -> JSONResponse:
 
     env = _env(request)
     received_at = row["received_at"] or ""
+    skip_header = _text(getattr(env, "NOTIFY_SKIP_HEADER", None))
+    notify = not (skip_header and headers.get(skip_header))
     try:
         result: Any = await env.DB.prepare(sql).bind(*row.values()).run()
         row_id = int(result.meta.last_row_id)
     except Exception as exc:
         print(f"contact insert failed: {exc}")
-        _in_background(_notify(env, fields, received_at, f"failed ({type(exc).__name__})", "not tried"))
+        if notify:
+            _in_background(_notify(env, fields, received_at, f"failed ({type(exc).__name__})", "not tried"))
         return JSONResponse({"ok": False}, status_code=500)
 
     carmen = await _hand_off(env, row_id, fields, 0)
-    _in_background(_notify(env, fields, received_at, f"saved as row {row_id}", carmen))
+    if notify:
+        _in_background(_notify(env, fields, received_at, f"saved as row {row_id}", carmen))
 
     return JSONResponse({"ok": True, "id": row_id})
 
