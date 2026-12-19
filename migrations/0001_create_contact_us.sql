@@ -2,6 +2,8 @@
 -- Copyright 2026 Andexor Network, Inc.
 -- Author: Ed Jenkins <ed@andexor.net>
 
+-- The table the service started with. IF NOT EXISTS because production and the preview database
+-- already have it from before migrations: there this migration only gets recorded as applied.
 CREATE TABLE IF NOT EXISTS contact_us (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT,

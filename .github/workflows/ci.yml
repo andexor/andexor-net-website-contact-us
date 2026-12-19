@@ -54,6 +54,11 @@ jobs:
       - name: Type check
         run: ./type-check.sh
 
+      # Before the preview deploy, so the preview never runs code its schema lacks.
+      # Applied migrations are recorded in d1_migrations, so a retry applies only what is left.
+      - name: Migrate preview database
+        run: .github/scripts/retry.sh 3 20 ./migrate.sh preview
+
       - name: Deploy preview
         run: .github/scripts/retry.sh 3 20 uv run pywrangler preview --name "${PREVIEW_NAME}"
 
@@ -100,6 +105,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
 
       - run: uv sync
+
+      - name: Migrate production database
+        run: .github/scripts/retry.sh 3 20 ./migrate.sh production
 
       - name: Deploy
         run: .github/scripts/retry.sh 3 20 uv run pywrangler deploy

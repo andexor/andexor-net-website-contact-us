@@ -8,8 +8,8 @@ never reach production, and nothing should depend on a manual step that gets for
 ## The pipeline in one picture
 
 ```
-Pull request          -> deploy to the preview Worker -> smoke test (health + real POST) -> required check
-Merge to main         -> deploy to the preview Worker -> smoke test -> deploy to production -> health check
+Pull request          -> migrate preview D1 -> deploy to the preview Worker -> smoke test (health + real POST) -> required check
+Merge to main         -> migrate preview D1 -> deploy to the preview Worker -> smoke test -> migrate production D1 -> deploy to production -> health check
 ```
 
 Production only deploys after a preview deployed and passed. A pull request can only be merged if
@@ -19,14 +19,16 @@ the preview check passed.
 
 ### GitHub Actions workflow (`.github/workflows/ci.yml`)
 - Runs on `pull_request` and `push` to `main`.
-- **Job `Preview and smoke test`**: installs Node, uv, and dependencies, runs
+- **Job `Preview and smoke test`**: installs Node, uv, and dependencies, applies the D1
+  migrations to the preview database (`./migrate.sh preview`), runs
   `uv run pywrangler preview --name preview`, then smoke tests the preview.
   - Health check: `GET /api/contact/health`, with retries (10 tries, 3 seconds apart) because a
     fresh deploy can take a few seconds to answer.
   - Real API call: a `POST /api/contact` with random test data that writes a row to the preview
     database. The status and body are printed. The job fails unless the status is 2xx and the body
     has `"ok": true`. This call is never retried and never made against production.
-- **Job `Deploy to production`**: `needs: preview`, runs only on a push to `main`. Deploys with
+- **Job `Deploy to production`**: `needs: preview`, runs only on a push to `main`. Applies the D1
+  migrations to production (`./migrate.sh production`), then deploys with
   `uv run pywrangler deploy`, then does a health check (GET only) on the production URL.
 - **One shared preview.** Every run deploys to the preview named `preview` (the `PREVIEW_NAME`
   setting), so previews never pile up. A job-level `concurrency` group (`preview-environment`,
@@ -72,8 +74,7 @@ Account API token, limited to this account, with:
 - Account > Workers Scripts > Edit
 - Zone > Workers Routes > Edit, limited to the `andexor.net` zone (the deploy re-applies the route)
 
-No D1 permission is needed, because deploying a Worker with a D1 binding needs none, and CI never
-creates or queries the database directly. Set an expiry. Do not use IP filtering (runner IPs change).
+- Account > D1 > Edit (CI applies the D1 migrations before each deploy) Set an expiry. Do not use IP filtering (runner IPs change).
 
 ### Worker Previews (open beta)
 - `preview_urls: true` in `wrangler.jsonc` turns on preview URLs for the Worker. The setting is
@@ -108,7 +109,7 @@ CI output only says that a call failed and with which status.
 | `.github/workflows/ci.yml` | The pipeline above. |
 | `.github/dependabot.yml` | Dependabot updates for `uv`. |
 | `wrangler.jsonc` | `preview_urls`, the `previews` block (vars and preview D1 binding), logs and traces. Must be plain JSON, with no comments, for the scripts to edit it. |
-| `preview-create.sh` | Creates the preview database, applies `schema.sql`, writes the `previews` block, and reports whether preview URLs are on. `--enable-preview-urls` turns them on. Idempotent. |
+| `preview-create.sh` | Creates the preview database, writes the `previews` block, applies the migrations, and reports whether preview URLs are on. `--enable-preview-urls` turns them on. Idempotent. |
 | `preview-delete.sh` | Decommissions the preview environment: previews, the preview database, and the config block. Asks for confirmation unless `--yes`. `--preview NAME` deletes one preview. Refuses to touch the production database. |
 | `preview-test.sh` | Deploys a preview by hand and runs the same health check and POST as CI, with random test data. |
 | `health.sh` | Health check against the preview and production. |

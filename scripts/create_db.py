@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Andexor Network, Inc.
 # Author: Ed Jenkins <ed@andexor.net>
-"""Create the D1 database, apply schema.sql, and record database_id in wrangler.jsonc.
+"""Create the D1 database and record database_id in wrangler.jsonc.
 
-Idempotent: safe to run repeatedly. Uses the cf CLI, which must be logged in.
+Idempotent: safe to run repeatedly. Uses the cf CLI, which must be logged in. The tables come
+from the D1 migrations in migrations/, which CI applies before each deploy (migrate.sh).
 """
 
 import json
@@ -14,7 +15,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 WRANGLER_FILE = ROOT / "wrangler.jsonc"
-SCHEMA_FILE = ROOT / "schema.sql"
 DB_NAME = "andexor-net-website-contact-us"
 
 
@@ -42,17 +42,6 @@ def find_database() -> Any:
     return None
 
 
-def schema_statements() -> list[str]:
-    """Split schema.sql into single statements, dropping -- comment lines."""
-    lines = [
-        line
-        for line in SCHEMA_FILE.read_text().splitlines()
-        if not line.lstrip().startswith("--")
-    ]
-    parts = "\n".join(lines).split(";")
-    return [part.strip() for part in parts if part.strip()]
-
-
 def write_database_id(database_id: str) -> bool:
     """Set the DB binding's database_id in wrangler.jsonc. Returns True if changed."""
     config: Any = json.loads(WRANGLER_FILE.read_text())
@@ -76,11 +65,6 @@ def main() -> None:
         print(f"database {DB_NAME} already exists")
 
     database_id: str = db["uuid"]
-
-    statements = schema_statements()
-    for statement in statements:
-        run_cf("d1", "query", database_id, "--sql", statement)
-    print(f"applied {len(statements)} schema statement(s) from schema.sql")
 
     if write_database_id(database_id):
         print(f"wrote database_id {database_id} to wrangler.jsonc")
