@@ -7,8 +7,18 @@
         "python_dedicated_snapshot"
     ],
     "vars": {
-        "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787"
+        "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787",
+        // Who is emailed about each submission, and from which address. Empty means no email.
+        // The recipient must be a verified destination address, and the sender on a domain
+        // onboarded to Cloudflare Email Sending.
+        "NOTIFY_TO": "ed@andexor.net",
+        "NOTIFY_FROM": "contact-us@carmen.andexor.net"
     },
+    "send_email": [
+        {
+            "name": "EMAIL"
+        }
+    ],
     "observability": {
         "enabled": true,
         "head_sampling_rate": 1,
@@ -56,7 +66,10 @@
     "preview_urls": true,
     "previews": {
         "vars": {
-            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev"
+            "ALLOWED_ORIGINS": "https://andexor.net,http://localhost:3000,http://localhost:8787,https://preview-andexor-net-website.andexor.workers.dev",
+            // No email from previews: every CI run posts a test submission.
+            "NOTIFY_TO": "",
+            "NOTIFY_FROM": ""
         },
         "d1_databases": [
             {

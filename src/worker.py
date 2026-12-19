@@ -2,8 +2,9 @@
 # Copyright 2026 Andexor Network, Inc.
 # Author: Ed Jenkins <ed@andexor.net>
 
+import asyncio
 import importlib
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
@@ -109,8 +110,9 @@ async def _send_lead(env: Any, row_id: int, fields: dict[str, str | None]) -> tu
         return "failed", type(exc).__name__
 
 
-async def _hand_off(env: Any, row_id: int, fields: dict[str, str | None], attempts_before: int) -> None:
-    """Send the row to Carmen and record the outcome in carmen_handoff. Never raises."""
+async def _hand_off(env: Any, row_id: int, fields: dict[str, str | None], attempts_before: int) -> str:
+    """Send the row to Carmen and record the outcome in carmen_handoff. Returns the outcome as text.
+    Never raises."""
     outcome, error = await _send_lead(env, row_id, fields)
     attempts = attempts_before + 1
     now = _now()
@@ -136,6 +138,9 @@ async def _hand_off(env: Any, row_id: int, fields: dict[str, str | None], attemp
     except Exception as exc:
         # The row is left without a status. If it is recent, the cron sends it again.
         print(f"carmen handoff write failed for row {row_id}: {type(exc).__name__}: {exc}")
+    if next_attempt_at:
+        status = f"{status}, retry at {next_attempt_at}"
+    return status if error is None else f"{status} ({error})"
 
 
 async def retry_handoffs(env: Any) -> None:
@@ -160,6 +165,60 @@ async def retry_handoffs(env: Any) -> None:
         fields = {key: _text(_field(row, key)) for key in ("name", "email", "phone", "website", "help")}
         fields["sourcePath"] = _text(_field(row, "source_path"))
         await _hand_off(env, int(_field(row, "id")), fields, int(_field(row, "attempts") or 0))
+
+
+# An email to the owner about each submission, sent after the response so the form does not wait.
+# NOTIFY_TO and NOTIFY_FROM are vars in wrangler.jsonc. With either one empty, no email is sent.
+_background: set[asyncio.Future[None]] = set()
+
+
+def _in_background(coro: Coroutine[Any, Any, None]) -> None:
+    """Run coro after the response is returned. waitUntil keeps the Worker alive until it ends."""
+    task = asyncio.ensure_future(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    _runtime_module("workers").wait_until(task)
+
+
+def _one_line(value: str | None) -> str:
+    return " ".join((value or "").split())
+
+
+def _notification(fields: dict[str, str | None], received_at: str, database: str, carmen: str) -> dict[str, str]:
+    """Subject and plain-text body of the owner's email."""
+    lines = [
+        f"Name: {_one_line(fields['name'])}",
+        f"Email: {_one_line(fields['email'])}",
+        f"Phone: {_one_line(fields['phone'])}",
+        f"Website: {_one_line(fields['website'])}",
+        f"Page: {_one_line(fields['sourcePath'])}",
+        f"Received: {received_at}",
+        "",
+        "How can we help:",
+        (fields["help"] or "").strip(),
+        "",
+        f"Database: {database}",
+        f"Carmen: {carmen}",
+    ]
+    who = _one_line(fields["name"]) or _one_line(fields["email"]) or "no name"
+    return {"subject": f"Contact form: {who}"[:150], "text": "\n".join(lines)}
+
+
+async def _notify(env: Any, fields: dict[str, str | None], received_at: str, database: str, carmen: str) -> None:
+    """Email the owner about a submission. Never raises: a lost email must not affect the form."""
+    to = _text(getattr(env, "NOTIFY_TO", None))
+    sender = _text(getattr(env, "NOTIFY_FROM", None))
+    binding: Any = getattr(env, "EMAIL", None)
+    if not to or not sender or binding is None:
+        return
+    try:
+        message = {"to": to, "from": sender, **_notification(fields, received_at, database, carmen)}
+        from_entries: Any = _runtime_module("js").Object.fromEntries
+        await binding.send(to_js(message, dict_converter=from_entries))
+        print(f"notification sent: database={database} carmen={carmen}")
+    except Exception as exc:
+        # The type only: the text of an error could repeat the person's details.
+        print(f"notification failed: {type(exc).__name__}")
 
 
 @app.middleware("http")
@@ -220,14 +279,18 @@ async def create_contact(request: Request) -> JSONResponse:
     placeholders = ", ".join("?" for _ in row)
     sql = f"INSERT INTO contact_us ({columns}) VALUES ({placeholders})"
 
+    env = _env(request)
+    received_at = row["received_at"] or ""
     try:
-        result: Any = await _env(request).DB.prepare(sql).bind(*row.values()).run()
+        result: Any = await env.DB.prepare(sql).bind(*row.values()).run()
         row_id = int(result.meta.last_row_id)
     except Exception as exc:
         print(f"contact insert failed: {exc}")
+        _in_background(_notify(env, fields, received_at, f"failed ({type(exc).__name__})", "not tried"))
         return JSONResponse({"ok": False}, status_code=500)
 
-    await _hand_off(_env(request), row_id, fields, 0)
+    carmen = await _hand_off(env, row_id, fields, 0)
+    _in_background(_notify(env, fields, received_at, f"saved as row {row_id}", carmen))
 
     return JSONResponse({"ok": True, "id": row_id})
 
